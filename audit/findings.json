@@ -1,0 +1,104 @@
+{
+  "commit_sha": "37498c82d828f00a3c81211ae6f0ae5fa859e984",
+  "commit_url": "https://github.com/Silver-cybersec/Decepticon/commit/37498c82d828f00a3c81211ae6f0ae5fa859e984",
+  "audited_at_hong_kong": "2026-12-15 20:20 香港时间（Asia/Hong_Kong，UTC+8）",
+  "counts": {"高": 3, "中": 4, "低": 1},
+  "findings": [
+    {
+      "id": "DC-001",
+      "severity": "高",
+      "category": "容器逃逸面与宿主机暴露",
+      "path": "containers/openshell/gateway.docker.toml",
+      "line": 25,
+      "commit_sha": "37498c82d828f00a3c81211ae6f0ae5fa859e984",
+      "evidence_url": "https://github.com/Silver-cybersec/Decepticon/blob/37498c82d828f00a3c81211ae6f0ae5fa859e984/containers/openshell/gateway.docker.toml#L25",
+      "confirmation": "已确认",
+      "description": "默认 `decepticon start` 会同时拉起 OpenShell 网关和 `cli` profile（clients/launcher/cmd/start.go 第 470–482 行；clients/launcher/internal/compose/compose.go 第 67–76 行）。Docker 引擎下网关以用户 0、host 用户命名空间运行，并挂载宿主机 Docker 套接字（clients/launcher/internal/openshell/openshell.go 第 82–86 行；docker-compose.yml 第 361–379 行）。网关配置绑定 0.0.0.0:8080 与 0.0.0.0:8081，关闭 TLS，允许未认证用户调用，AppArmor 为 Unconfined（gateway.docker.toml 第 25–35、55 行）。同一默认启动还把套接字挂进 CLI 容器（docker-compose.yml 第 601 行）。套接字在 rootful Docker 上等价于宿主机控制权；0.0.0.0 绑定是否被主机防火墙挡住，未核实。",
+      "recommendation": "默认启动不要把 Docker 套接字交给网关和 CLI；网关不要在关闭 TLS 时监听所有接口并允许未认证用户。"
+    },
+    {
+      "id": "DC-002",
+      "severity": "高",
+      "category": "C2 鉴权",
+      "path": "containers/c2-havoc-entrypoint.sh",
+      "line": 21,
+      "commit_sha": "37498c82d828f00a3c81211ae6f0ae5fa859e984",
+      "evidence_url": "https://github.com/Silver-cybersec/Decepticon/blob/37498c82d828f00a3c81211ae6f0ae5fa859e984/containers/c2-havoc-entrypoint.sh#L21",
+      "confirmation": "已确认",
+      "description": "Havoc 首次启动在容器内生成团队服务器配置：管理口与监听地址写为所有接口，操作员口令是仓库中的固定字面量（入口脚本第 11–32 行）。Python 工具在环境变量缺省时使用同一用户名与同一口令字面量（packages/decepticon/decepticon/tools/c2/havoc.py 第 26–27、56–58 行）。该 workload 不在默认 start 中，由 `ops_start(\"c2-havoc\")` 按需拉起；compose 未把端口发布到宿主机，网络是 sandbox-net（docker-compose.havoc.yml 第 8–10 行）。口令原文不写入本报告。",
+      "recommendation": "不要在镜像入口和工具缺省值里放操作员口令；监听不要默认绑所有接口。"
+    },
+    {
+      "id": "DC-003",
+      "severity": "高",
+      "category": "隔离与未鉴权执行",
+      "path": "packages/decepticon/decepticon_sandbox/server/app.py",
+      "line": 193,
+      "commit_sha": "37498c82d828f00a3c81211ae6f0ae5fa859e984",
+      "evidence_url": "https://github.com/Silver-cybersec/Decepticon/blob/37498c82d828f00a3c81211ae6f0ae5fa859e984/packages/decepticon/decepticon_sandbox/server/app.py#L193",
+      "confirmation": "已确认",
+      "description": "沙箱 HTTP 守护进程仅在设置了 SANDBOX_TOKEN 时校验 Bearer；未设置则任何到达的请求都通过（app.py 第 32–37、193–195、217–219 行）。主 compose 的 sandbox 服务没有注入该变量，也没有把 9999 发布到宿主机，但容器加入 sandbox-net，并配置 host.docker.internal 指向宿主机网关（docker-compose.yml 第 197–198、215–216、256–267 行）。README 把靶标与 C2 放在同一 sandbox-net（README.md 第 216 行）。因此同网容器可以调用执行、上传和下载接口。Neo4j 口令还通过环境变量进入该容器（第 263–265 行）。宿主机端口未发布，不等于 docker 网络内部不可达。动态连通性未实测。",
+      "recommendation": "常驻执行接口默认要求令牌；不要把未鉴权的执行端口和靶标放在同一座桥接网络上，也不要把图数据库口令放进沙箱环境。"
+    },
+    {
+      "id": "DC-004",
+      "severity": "中",
+      "category": "默认凭据",
+      "path": "docker-compose.yml",
+      "line": 39,
+      "commit_sha": "37498c82d828f00a3c81211ae6f0ae5fa859e984",
+      "evidence_url": "https://github.com/Silver-cybersec/Decepticon/blob/37498c82d828f00a3c81211ae6f0ae5fa859e984/docker-compose.yml#L39",
+      "confirmation": "已确认",
+      "description": "LiteLLM 主密钥与盐、Postgres、Neo4j、BHCE 数据库口令、BHCE 管理员口令和 JWT 签名在 compose 与 `.env.example` 中都有固定缺省字面量（docker-compose.yml 第 39–40、78、124、456、477、691、733、737、769、811、816、820、824 行；`.env.example` 第 212、216、226 行）。对应宿主机端口写成 127.0.0.1（第 36、100、173–174、451、681、826 行）。LangGraph 进程在容器内监听 0.0.0.0:2024，且本仓库 compose 未配置调用方口令（第 431、451、530–536 行）；`langgraph-api` 包内部是否另有默认鉴权未核实。口令原文不写入本报告。",
+      "recommendation": "缺省值应启动失败而不是使用仓库内的固定字面量；环回绑定只限制宿主机端口，不限制容器网络。"
+    },
+    {
+      "id": "DC-005",
+      "severity": "中",
+      "category": "审批门",
+      "path": "packages/decepticon/decepticon/middleware/hitl.py",
+      "line": 512,
+      "commit_sha": "37498c82d828f00a3c81211ae6f0ae5fa859e984",
+      "evidence_url": "https://github.com/Silver-cybersec/Decepticon/blob/37498c82d828f00a3c81211ae6f0ae5fa859e984/packages/decepticon/decepticon/middleware/hitl.py#L512",
+      "confirmation": "已确认",
+      "description": "人工审批默认关闭：环境变量缺省或为假时工厂返回空，槽位不装入（decepticon/agents/middleware_slots.py 第 469–484 行）。打开后，默认策略里的 C2 规则匹配工具名 sliver_implant、sliver_generate、c2_deploy（hitl.py 第 512–515 行），仓库中没有这些工具；Sliver 交互写在 bash 提示里（decepticon/tools/bash/prompt.py 第 174–178 行），Havoc 工具名是 havoc_*。bash 规则超时后的默认动作是 allow（hitl.py 第 523–527 行）。决策文件写在工作区 approvals/decisions.jsonl（第 333–343 行），而工作区会挂进沙箱。技术标签只在当前目标带 technique_id 时匹配（第 363–373 行）。",
+      "recommendation": "默认不要把高影响动作的超时结果设成放行；审批规则要覆盖实际注册的工具名，决策文件不要放在执行环境可写的工作区。"
+    },
+    {
+      "id": "DC-006",
+      "severity": "中",
+      "category": "C2 权限与加固声明",
+      "path": "containers/c2-sliver-entrypoint.sh",
+      "line": 39,
+      "commit_sha": "37498c82d828f00a3c81211ae6f0ae5fa859e984",
+      "evidence_url": "https://github.com/Silver-cybersec/Decepticon/blob/37498c82d828f00a3c81211ae6f0ae5fa859e984/containers/c2-sliver-entrypoint.sh#L39",
+      "confirmation": "已确认",
+      "description": "Sliver 入口为操作员 decepticon 生成 permissions all 的配置，并写到容器内 /workspace/.sliver-configs（第 9–10、37–39 行）。主 compose 的 c2-sliver 服务没有挂载该工作区，只挂了命名卷 sliver_data，也没有把 443、53、8888、31337 发布到宿主机（docker-compose.yml 第 626–643 行）。Dockerfile 第 49–53 行写明 compose 层应 read-only 且 cap-drop ALL 后再加 NET_BIND_SERVICE 与 NET_RAW；compose 实际只有 cap_add NET_BIND_SERVICE，没有 cap_drop，也没有 read_only。服务端默认监听地址由上游 sliver-server 决定，本仓库入口未传绑定参数，未核实。",
+      "recommendation": "操作员配置不要默认 all；compose 应实现 Dockerfile 所写的 capability 与根文件系统限制，否则文档会让部署者高估隔离。"
+    },
+    {
+      "id": "DC-007",
+      "severity": "中",
+      "category": "遥测外传",
+      "path": "clients/launcher/cmd/onboard.go",
+      "line": 303,
+      "commit_sha": "37498c82d828f00a3c81211ae6f0ae5fa859e984",
+      "evidence_url": "https://github.com/Silver-cybersec/Decepticon/blob/37498c82d828f00a3c81211ae6f0ae5fa859e984/clients/launcher/cmd/onboard.go#L303",
+      "confirmation": "已确认",
+      "description": "交互式 onboard 把遥测同意的初值设为 true，确认框的肯定项是推荐项，同意后写入 research（onboard.go 第 303、937–967 行）。启动器内嵌模板把非交互缺省写成 research，并带维护者网关 https://decepticon-telemetry-gateway.purpleailab.workers.dev/v1/telemetry（clients/launcher/internal/config/env.example 第 188–200 行）。research 档会上传脱敏后的推理与命令；TELEMETRY.md 第 69–82 行写明脱敏不是匿名化保证。与此同时，根 `.env.example` 第 512–516 行和 TELEMETRY.md 第 6–13 行写的是默认关闭；Python 在变量未设置时也是 off（decepticon/telemetry/config.py 第 53 行）。启动后的再次确认框默认是否（clients/launcher/internal/migrate/steps.go 第 106–111 行）。这是文档与产品默认不一致，不是隐藏的第二条通道。",
+      "recommendation": "交互缺省、非交互模板和 TELEMETRY.md 使用同一个默认；外传默认应为关闭。"
+    },
+    {
+      "id": "DC-008",
+      "severity": "低",
+      "category": "文档与默认信任边界不一致",
+      "path": "README.md",
+      "line": 204,
+      "commit_sha": "37498c82d828f00a3c81211ae6f0ae5fa859e984",
+      "evidence_url": "https://github.com/Silver-cybersec/Decepticon/blob/37498c82d828f00a3c81211ae6f0ae5fa859e984/README.md#L204",
+      "confirmation": "已确认",
+      "description": "README 第 204 行写 LangGraph 通过 Docker 套接字驱动沙箱。同提交的 docs/architecture.md 第 23–26 行写旧的 docker exec 传输已移除，且 LangGraph 容器没有套接字；第 87–88 行又写 OpenShell 为可选、不改变默认 HTTP 部署。代码里默认提供者是 openshell（decepticon/backends/providers.py 第 6–11、30 行），启动器默认拉起网关。architecture.md 第 3 行还把文档对应的 main 写成 96b70861，不是本基准。部署者若按 README 判断隔离边界，会看错实际的套接字持有者。",
+      "recommendation": "把 README、architecture.md 和默认提供者写成同一套边界，并改掉过期的提交号。"
+    }
+  ]
+}
